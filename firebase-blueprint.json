@@ -1,0 +1,153 @@
+{
+  "entities": {
+    "UserSaveDoc": {
+      "title": "UserSaveDoc",
+      "description": "Private player account backup and city-empire save state isolated to the owning authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "empireName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "saveSnapshot": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "displayName", "empireName", "saveSnapshot", "updatedAt"]
+    },
+    "EmpireSummary": {
+      "title": "EmpireSummary",
+      "description": "Public empire summary visible to verified commanders for global rankings, diplomacy, alliances, and war strikes.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "empireName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "commanderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "cityLevel": { "type": "number" },
+        "population": { "type": "number" },
+        "militaryPower": { "type": "number" },
+        "aggressionScore": { "type": "number" },
+        "allianceId": { "type": "string", "maxLength": 64 },
+        "allianceTag": { "type": "string", "maxLength": 12 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "empireName",
+        "commanderName",
+        "cityLevel",
+        "population",
+        "militaryPower",
+        "aggressionScore",
+        "allianceId",
+        "allianceTag",
+        "visibility",
+        "updatedAt"
+      ]
+    },
+    "Alliance": {
+      "title": "Alliance",
+      "description": "International coalition / military & trade alliance created by commanders.",
+      "type": "object",
+      "properties": {
+        "leaderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "tag": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "doctrine": { "type": "string", "enum": ["defense", "trade", "conquest"] },
+        "memberCount": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["leaderUid", "name", "tag", "doctrine", "memberCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "AllianceMember": {
+      "title": "AllianceMember",
+      "description": "Membership record inside an alliance subcollection.",
+      "type": "object",
+      "properties": {
+        "memberUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "empireName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "role": { "type": "string", "enum": ["leader", "officer", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUid", "empireName", "role", "joinedAt"]
+    },
+    "GlobalChatMessage": {
+      "title": "GlobalChatMessage",
+      "description": "Real-time global world, diplomacy, and war chat broadcast by verified players.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "empireName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "allianceTag": { "type": "string", "maxLength": 12 },
+        "channel": { "type": "string", "enum": ["world", "war", "diplomacy"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "empireName", "allianceTag", "channel", "text", "visibility", "createdAt"]
+    },
+    "BattleReport": {
+      "title": "BattleReport",
+      "description": "Immutable combat strike log recording pre-planned military engagements and loot outcomes.",
+      "type": "object",
+      "properties": {
+        "attackerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "attackerEmpire": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetKind": { "type": "string", "enum": ["nation", "player"] },
+        "doctrine": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "troopsSent": { "type": "number" },
+        "jetsSent": { "type": "number" },
+        "warshipsSent": { "type": "number" },
+        "missilesSent": { "type": "number" },
+        "outcome": { "type": "string", "enum": ["victory", "defeat", "stalemate"] },
+        "lootCoins": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "attackerUid",
+        "attackerEmpire",
+        "targetName",
+        "targetKind",
+        "doctrine",
+        "troopsSent",
+        "jetsSent",
+        "warshipsSent",
+        "missilesSent",
+        "outcome",
+        "lootCoins",
+        "visibility",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSaveDoc" },
+      "description": "Private cloud save state per authenticated user."
+    },
+    "/empires/{empireId}": {
+      "schema": { "$ref": "#/entities/EmpireSummary" },
+      "description": "Public empire summaries for global diplomacy and multiplayer attack targets."
+    },
+    "/alliances/{allianceId}": {
+      "schema": { "$ref": "#/entities/Alliance" },
+      "description": "Public international alliances."
+    },
+    "/alliances/{allianceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/AllianceMember" },
+      "description": "Alliance roster subcollection."
+    },
+    "/global_chat/{messageId}": {
+      "schema": { "$ref": "#/entities/GlobalChatMessage" },
+      "description": "Real-time global world, war, and diplomacy chat."
+    },
+    "/battle_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/BattleReport" },
+      "description": "Immutable global war & battle logs."
+    }
+  }
+}

@@ -1,0 +1,253 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserSave(data) {
+      return data.keys().hasAll(['ownerUid', 'displayName', 'empireName', 'saveSnapshot', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'displayName', 'empireName', 'saveSnapshot', 'updatedAt'])
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && data.ownerUid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.empireName is string && data.empireName.size() >= 1 && data.empireName.size() <= 60
+        && data.saveSnapshot is map
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmpire(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'empireName', 'commanderName', 'cityLevel',
+          'population', 'militaryPower', 'aggressionScore',
+          'allianceId', 'allianceTag', 'visibility', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'empireName', 'commanderName', 'cityLevel',
+          'population', 'militaryPower', 'aggressionScore',
+          'allianceId', 'allianceTag', 'visibility', 'updatedAt'
+        ])
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && data.ownerUid.size() <= 128
+        && data.empireName is string && data.empireName.size() >= 1 && data.empireName.size() <= 60
+        && data.commanderName is string && data.commanderName.size() >= 1 && data.commanderName.size() <= 60
+        && data.cityLevel is number && data.cityLevel >= 1 && data.cityLevel <= 100
+        && data.population is number && data.population >= 0 && data.population <= 10000000
+        && data.militaryPower is number && data.militaryPower >= 0 && data.militaryPower <= 10000000
+        && data.aggressionScore is number && data.aggressionScore >= 0 && data.aggressionScore <= 100
+        && data.allianceId is string && data.allianceId.size() <= 64
+        && data.allianceTag is string && data.allianceTag.size() <= 12
+        && data.visibility is string && data.visibility == 'public'
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAlliance(data) {
+      return data.keys().hasAll([
+          'leaderUid', 'name', 'tag', 'doctrine', 'memberCount', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'leaderUid', 'name', 'tag', 'doctrine', 'memberCount', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && data.leaderUid is string && data.leaderUid.size() >= 1 && data.leaderUid.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 50
+        && data.tag is string && data.tag.size() >= 2 && data.tag.size() <= 8
+        && data.doctrine is string && data.doctrine in ['defense', 'trade', 'conquest']
+        && data.memberCount is number && data.memberCount >= 1 && data.memberCount <= 200
+        && data.visibility is string && data.visibility == 'public'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAllianceMember(data) {
+      return data.keys().hasAll(['memberUid', 'empireName', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['memberUid', 'empireName', 'role', 'joinedAt'])
+        && data.memberUid is string && data.memberUid == request.auth.uid && data.memberUid.size() <= 128
+        && data.empireName is string && data.empireName.size() >= 1 && data.empireName.size() <= 60
+        && data.role is string && data.role in ['leader', 'officer', 'member']
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'senderUid', 'senderName', 'empireName', 'allianceTag', 'channel', 'text', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'senderUid', 'senderName', 'empireName', 'allianceTag', 'channel', 'text', 'visibility', 'createdAt'
+        ])
+        && data.senderUid is string && data.senderUid == request.auth.uid && data.senderUid.size() <= 128
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60
+        && data.empireName is string && data.empireName.size() >= 1 && data.empireName.size() <= 60
+        && data.allianceTag is string && data.allianceTag.size() <= 12
+        && data.channel is string && data.channel in ['world', 'war', 'diplomacy']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
+        && data.visibility is string && data.visibility == 'public'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBattleReport(data) {
+      return data.keys().hasAll([
+          'attackerUid', 'attackerEmpire', 'targetName', 'targetKind', 'doctrine',
+          'troopsSent', 'jetsSent', 'warshipsSent', 'missilesSent',
+          'outcome', 'lootCoins', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'attackerUid', 'attackerEmpire', 'targetName', 'targetKind', 'doctrine',
+          'troopsSent', 'jetsSent', 'warshipsSent', 'missilesSent',
+          'outcome', 'lootCoins', 'visibility', 'createdAt'
+        ])
+        && data.attackerUid is string && data.attackerUid == request.auth.uid && data.attackerUid.size() <= 128
+        && data.attackerEmpire is string && data.attackerEmpire.size() >= 1 && data.attackerEmpire.size() <= 60
+        && data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 60
+        && data.targetKind is string && data.targetKind in ['nation', 'player']
+        && data.doctrine is string && data.doctrine.size() >= 1 && data.doctrine.size() <= 40
+        && data.troopsSent is number && data.troopsSent >= 0 && data.troopsSent <= 100000
+        && data.jetsSent is number && data.jetsSent >= 0 && data.jetsSent <= 10000
+        && data.warshipsSent is number && data.warshipsSent >= 0 && data.warshipsSent <= 5000
+        && data.missilesSent is number && data.missilesSent >= 0 && data.missilesSent <= 5000
+        && data.outcome is string && data.outcome in ['victory', 'defeat', 'stalemate']
+        && data.lootCoins is number && data.lootCoins >= 0 && data.lootCoins <= 1000000
+        && data.visibility is string && data.visibility == 'public'
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserSave(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserSave(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'empireName', 'saveSnapshot', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    match /empires/{empireId} {
+      allow get: if isVerifiedUser() && isValidId(empireId) && existing().visibility == 'public';
+      allow list: if isVerifiedUser() && resource.data.updatedAt >= timestamp.date(2025, 1, 1);
+      allow create: if isVerifiedUser()
+        && isValidId(empireId)
+        && empireId == request.auth.uid
+        && isValidEmpire(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(empireId)
+        && existing().ownerUid == request.auth.uid
+        && isValidEmpire(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'empireName', 'commanderName', 'cityLevel', 'population',
+          'militaryPower', 'aggressionScore', 'allianceId', 'allianceTag',
+          'visibility', 'updatedAt'
+        ])
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(empireId) && existing().ownerUid == request.auth.uid;
+    }
+
+    match /alliances/{allianceId} {
+      allow get: if isVerifiedUser() && isValidId(allianceId) && existing().visibility == 'public';
+      allow list: if isVerifiedUser() && resource.data.createdAt >= timestamp.date(2025, 1, 1);
+      allow create: if isVerifiedUser()
+        && isValidId(allianceId)
+        && isValidAlliance(incoming())
+        && incoming().leaderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(allianceId)
+        && isValidAlliance(incoming())
+        && incoming().leaderUid == existing().leaderUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().leaderUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'tag', 'doctrine', 'memberCount', 'updatedAt']))
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
+            && incoming().memberCount >= existing().memberCount - 1
+            && incoming().memberCount <= existing().memberCount + 1)
+        );
+      allow delete: if isVerifiedUser() && isValidId(allianceId) && existing().leaderUid == request.auth.uid;
+
+      match /members/{memberUid} {
+        allow get: if isVerifiedUser() && isValidId(allianceId) && isValidId(memberUid)
+          && exists(/databases/$(database)/documents/alliances/$(allianceId));
+        allow list: if isVerifiedUser()
+          && resource.data.joinedAt >= timestamp.date(2025, 1, 1)
+          && exists(/databases/$(database)/documents/alliances/$(allianceId));
+        allow create: if isVerifiedUser()
+          && isValidId(allianceId)
+          && isValidId(memberUid)
+          && memberUid == request.auth.uid
+          && isValidAllianceMember(incoming())
+          && incoming().joinedAt == request.time
+          && exists(/databases/$(database)/documents/alliances/$(allianceId))
+          && (
+            incoming().role != 'leader'
+            || get(/databases/$(database)/documents/alliances/$(allianceId)).data.leaderUid == request.auth.uid
+          );
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(allianceId)
+          && isValidId(memberUid)
+          && (
+            memberUid == request.auth.uid
+            || get(/databases/$(database)/documents/alliances/$(allianceId)).data.leaderUid == request.auth.uid
+          );
+      }
+    }
+
+    match /global_chat/{messageId} {
+      allow get: if isVerifiedUser() && isValidId(messageId) && existing().visibility == 'public';
+      allow list: if isVerifiedUser() && resource.data.createdAt >= timestamp.date(2025, 1, 1);
+      allow create: if isVerifiedUser()
+        && isValidId(messageId)
+        && isValidChatMessage(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(messageId) && existing().senderUid == request.auth.uid;
+    }
+
+    match /battle_reports/{reportId} {
+      allow get: if isVerifiedUser() && isValidId(reportId) && existing().visibility == 'public';
+      allow list: if isVerifiedUser() && resource.data.createdAt >= timestamp.date(2025, 1, 1);
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidBattleReport(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(reportId) && existing().attackerUid == request.auth.uid;
+    }
+  }
+}
